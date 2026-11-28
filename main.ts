@@ -1,141 +1,175 @@
-// The make-minecraft-01 hand-in for Skyfall Blocks (Node 22, standard library only): the game is
-// this repository's game/ folder, one self-contained index.html of plain WebGL2 with no library and
-// no network request, and this program hands it in. It copies game/ and screenshots/ from beside
-// this file to /output and writes /output/dossier.json, the summary the judge reads, with the
-// vendored make.fun library.
+// Hand-in program for the make.fun "Make Minecraft" bounty.
 //
-// Serve it locally with `python3 -m http.server 8080 --directory game` and open
-// http://localhost:8080. Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// It stages an entry directory into an output directory and writes the dossier the scorer
+// checks: `game/` and `screenshots/` are copied verbatim, and `dossier.json` comes from
+// buildDossier() in vendor/makefun-game.ts, the same library the scorer runs.
 //
-// Options (each overrides its environment variable):
-//   --input <dir>    the entry folder holding game/ and screenshots/   (MAKEFUN_INPUT_DIR; default: this file's folder)
-//   --output <dir>   where game/, screenshots/ and dossier.json go     (MAKEFUN_OUTPUT_DIR; default: /output)
-//   -h, --help       print this help
+//   node main.ts                       # stage to /output
+//   node main.ts --input . --output /tmp/entry
+//   MAKEFUN_OUTPUT_DIR=/tmp/entry node main.ts
+//
+// Runs under plain Node (22+) with no build step and no dependencies.
 
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const USAGE = `usage: node main.ts [--input <dir>] [--output <dir>]
+/** The two directories every entry hands in. */
+const STAGED_DIRS = ['game', 'screenshots'] as const;
 
-  --input <dir>    the entry folder holding game/ and screenshots/ (MAKEFUN_INPUT_DIR;
-                   default: the folder of this file)
-  --output <dir>   where game/, screenshots/ and dossier.json are written
-                   (MAKEFUN_OUTPUT_DIR; default: /output)
-  -h, --help       show this help and exit`;
+/**
+ * The scorer's caps (gate.json for make-minecraft-01). They only cause refusals, so they are
+ * passed as-is: a problem shows up here rather than at grading time.
+ */
+const CAPS = {
+  text_max_bytes: 163_840,
+  screenshots: { max: 4, max_bytes: 262_144 },
+  game_max_files: 993,
+  game_max_bytes: 50_331_648,
+  game_path_max_bytes: 1_000,
+} as const;
+
+/** Where the hand-in and the vendor library live, whatever the current directory. */
+const REPO_ROOT = import.meta.dirname;
+
+/** The output directory when neither a flag nor the environment names one. */
+const DEFAULT_OUTPUT = '/output';
 
 interface Options {
+  /** The entry directory to stage from. */
   input: string;
+  /** The directory to stage into, and to write dossier.json in. */
   output: string;
-  help: boolean;
 }
 
-/** Reads `--input` and `--output` (space or `=` form), falling back to the environment. */
-function parseArgs(argv: readonly string[], env: NodeJS.ProcessEnv): Options {
-  const here = fileURLToPath(new URL('.', import.meta.url));
-  const flags = new Map<string, string>();
-  let help = false;
+/** The usage text, printed for --help and for a bad invocation. */
+function usage(): string {
+  return [
+    'usage: node main.ts [--input DIR] [--output DIR]',
+    '',
+    '  --input, -i    entry directory holding game/ and screenshots/ (default: this repo)',
+    '  --output, -o   directory to write the staged entry and dossier.json into (default: /output)',
+    '  --help, -h     show this text',
+    '',
+    'The environment is read when a flag is absent: MAKEFUN_INPUT_DIR, MAKEFUN_OUTPUT_DIR.',
+  ].join('\n');
+}
+
+/**
+ * Reads the command line, falling back to the environment and then to the defaults. Both
+ * `--flag value` and `--flag=value` are accepted, as are the short forms.
+ */
+function parseOptions(argv: readonly string[]): Options | 'help' {
+  let input: string | undefined;
+  let output: string | undefined;
+
+  const take = (flag: string, index: number): string => {
+    const value = argv[index + 1];
+    if (value === undefined || value.startsWith('-')) throw new Error(`${flag} needs a directory`);
+    return value;
+  };
+
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
-    if (arg === '-h' || arg === '--help') {
-      help = true;
-      continue;
+    const eq = arg.indexOf('=');
+    const name = eq === -1 ? arg : arg.slice(0, eq);
+    const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+
+    switch (name) {
+      case '--help':
+      case '-h':
+        return 'help';
+      case '--input':
+      case '-i':
+        input = inline ?? take(name, i);
+        if (inline === undefined) i++;
+        break;
+      case '--output':
+      case '-o':
+        output = inline ?? take(name, i);
+        if (inline === undefined) i++;
+        break;
+      default:
+        throw new Error(`unknown argument: ${arg}`);
     }
-    const name = arg === '--input' || arg === '--output' ? arg : arg.startsWith('--input=') || arg.startsWith('--output=') ? arg.slice(0, arg.indexOf('=')) : null;
-    if (name === null) {
-      throw new Error(`unknown argument "${arg}" (try --help)`);
-    }
-    let value: string | undefined;
-    if (arg.includes('=')) {
-      value = arg.slice(arg.indexOf('=') + 1);
-    } else {
-      value = argv[i + 1];
-      if (value === undefined || value.startsWith('-')) {
-        throw new Error(`${name} needs a directory (try --help)`);
-      }
-      i++;
-    }
-    if (value === '') throw new Error(`${name} needs a directory, not an empty value`);
-    if (flags.has(name)) throw new Error(`${name} was given twice`);
-    flags.set(name, value);
   }
+
   return {
-    input: resolve(flags.get('--input') ?? env.MAKEFUN_INPUT_DIR ?? here),
-    output: resolve(flags.get('--output') ?? env.MAKEFUN_OUTPUT_DIR ?? '/output'),
-    help,
+    input: resolve(input ?? process.env.MAKEFUN_INPUT_DIR ?? REPO_ROOT),
+    output: resolve(output ?? process.env.MAKEFUN_OUTPUT_DIR ?? DEFAULT_OUTPUT),
   };
 }
 
-/** How many regular files `dir` holds, recursively (links and special files are not copied as files). */
-function countFiles(dir: string): number {
-  let n = 0;
-  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (entry.isFile()) n++;
+/** How many files a directory holds, and how many bytes they come to. */
+function measure(dir: string): { files: number; bytes: number } {
+  let files = 0;
+  let bytes = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const inner = measure(path);
+      files += inner.files;
+      bytes += inner.bytes;
+    } else if (entry.isFile()) {
+      files++;
+      bytes += statSync(path).size;
+    }
   }
-  return n;
+  return { files, bytes };
 }
 
-/** Fails unless `dir` exists and is a directory, naming both the path and why it is wrong. */
-function requireDir(dir: string, what: string): void {
-  let stat;
+/** A byte count for people, with the exact number still visible. */
+function human(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MiB (${bytes} bytes)` : `${bytes} bytes`;
+}
+
+/** Copies one staged directory across, refusing to invent an entry that is missing. */
+function stage(inputDir: string, outputDir: string, name: string): { files: number; bytes: number } {
+  const from = join(inputDir, name);
+  const to = join(outputDir, name);
+  if (!existsSync(from) || !statSync(from).isDirectory()) {
+    throw new Error(`${from} is missing: every entry hands in ${STAGED_DIRS.join('/ and ')}/`);
+  }
+  cpSync(from, to, { recursive: true });
+  return measure(to);
+}
+
+function main(): void {
+  let options: Options | 'help';
   try {
-    stat = statSync(dir);
-  } catch {
-    throw new Error(`${what} not found: ${dir}`);
+    options = parseOptions(process.argv.slice(2));
+  } catch (err) {
+    console.error(`error: ${(err as Error).message}\n\n${usage()}`);
+    process.exitCode = 2;
+    return;
   }
-  if (!stat.isDirectory()) throw new Error(`${what} is not a directory: ${dir}`);
-}
-
-function main(argv: readonly string[], env: NodeJS.ProcessEnv): void {
-  const options = parseArgs(argv, env);
-  if (options.help) {
-    console.log(USAGE);
+  if (options === 'help') {
+    console.log(usage());
     return;
   }
 
-  const gameSrc = join(options.input, 'game');
-  requireDir(options.input, 'input folder');
-  requireDir(gameSrc, 'game folder');
-  const shotsSrc = join(options.input, 'screenshots');
-  const hasShots = existsSync(shotsSrc);
-  if (hasShots) requireDir(shotsSrc, 'screenshots folder');
+  try {
+    const { input, output } = options;
+    console.log(`staging ${input} -> ${output}`);
 
-  const out = options.output;
-  mkdirSync(out, { recursive: true });
+    mkdirSync(output, { recursive: true });
+    const staged = STAGED_DIRS.map((name) => ({ name, ...stage(input, output, name) }));
 
-  const gameFiles = countFiles(gameSrc);
-  cpSync(gameSrc, join(out, 'game'), { recursive: true });
-  mkdirSync(join(out, 'screenshots'), { recursive: true });
-  let shotFiles = 0;
-  if (hasShots) {
-    shotFiles = countFiles(shotsSrc);
-    cpSync(shotsSrc, join(out, 'screenshots'), { recursive: true });
+    const dossier = buildDossier(output, CAPS);
+    const dossierPath = join(output, 'dossier.json');
+    writeFileSync(dossierPath, dossier);
+
+    for (const dir of staged) {
+      console.log(`  ${`${dir.name}/`.padEnd(17)}${String(dir.files).padStart(4)} files  ${human(dir.bytes)}`);
+    }
+    console.log(`  ${'dossier.json'.padEnd(17)}${'1'.padStart(4)} file   ${human(dossier.length)}`);
+    console.log('ok');
+  } catch (err) {
+    const error = err as Error & { limit?: string | null };
+    const suffix = error.limit ? ` (limit: ${error.limit})` : '';
+    console.error(`error: ${error.message}${suffix}`);
+    process.exitCode = 1;
   }
-
-  // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
-  // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
-  // files, in all, or a path under game/ over 1000 bytes: game/ counts beside /output's own 1000-entry cap, its
-  // screenshots/ and dossier.json).
-  const dossier = buildDossier(out, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-    game_path_max_bytes: 1000,
-  });
-  writeFileSync(join(out, 'dossier.json'), dossier);
-
-  console.log(`input:  ${options.input}`);
-  console.log(`output: ${out}`);
-  console.log(`copied: ${gameFiles} game files, ${shotFiles} screenshot files`);
-  console.log(`wrote:  dossier.json (${dossier.length} bytes)`);
 }
 
-try {
-  main(process.argv.slice(2), process.env);
-} catch (err) {
-  console.error(`main.ts: ${(err as Error).message}`);
-  process.exitCode = 1;
-}
+main();
