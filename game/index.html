@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Skyblock — a voxel sandbox</title>
+<title>Skyfall Blocks — a voxel sandbox with one broken rule</title>
 <style>
   * { box-sizing: border-box; }
   html, body {
@@ -43,6 +43,39 @@
   #brand span {
     display: block; margin-top: 4px; font-size: 9px; font-weight: 400;
     letter-spacing: .3em; color: rgba(255,255,255,.55);
+  }
+
+  #stats {
+    position: fixed; top: 16px; right: 20px; min-width: 190px;
+    padding: 9px 13px 10px; border-radius: 10px; pointer-events: none;
+    background: rgba(8,14,22,.5); border: 1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(8px); box-shadow: 0 10px 26px rgba(0,0,0,.32);
+    transition: opacity .2s ease, border-color .4s ease;
+  }
+  .stat { display: flex; align-items: center; justify-content: space-between; gap: 14px; line-height: 1.95; }
+  .stat .k { color: rgba(255,255,255,.42); font-size: 9px; letter-spacing: .18em; }
+  .stat b { font-size: 12px; font-weight: 700; color: #eef6ff; font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+  .stat b.up { color: #cbb0ff; text-shadow: 0 0 12px rgba(150,110,255,.6); }
+  .bar { width: 88px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.13); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; border-radius: 4px; background: linear-gradient(90deg, #74d38c, #a9e46b); transition: width .18s ease, background .3s ease; }
+  .bar i.warn { background: linear-gradient(90deg, #e0c460, #f0a43c); }
+  .bar i.hurt { background: linear-gradient(90deg, #e0564a, #ff9a6a); }
+
+  body.flipped #stats { border-color: rgba(188,150,255,.42); }
+  body.flipped #vignette {
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(52,24,96,.42) 100%);
+  }
+
+  #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
+  #flash.hurt { animation: hurt .45s ease-out; }
+  #flash.flip { animation: flipwave .65s ease-out; }
+  @keyframes hurt {
+    0% { opacity: 1; background: radial-gradient(ellipse at center, rgba(220,40,30,.06), rgba(186,18,18,.62)); }
+    100% { opacity: 0; background: radial-gradient(ellipse at center, rgba(220,40,30,.06), rgba(186,18,18,.62)); }
+  }
+  @keyframes flipwave {
+    0% { opacity: .95; background: linear-gradient(180deg, rgba(160,120,255,.55), rgba(80,52,170,.06)); }
+    100% { opacity: 0; background: linear-gradient(180deg, rgba(160,120,255,.55), rgba(80,52,170,.06)); }
   }
 
   #debug {
@@ -88,28 +121,54 @@
     z-index: 10;
   }
   body.playing #overlay { opacity: 0; pointer-events: none; }
+  body:not(.playing) #brand,
+  body:not(.playing) #stats,
+  body:not(.playing) #hotbar,
+  body:not(.playing) #debug,
+  body:not(.playing) #crosshair { opacity: 0; }
   .card {
-    width: min(520px, 88vw); padding: 34px 36px 30px; text-align: center;
-    background: linear-gradient(180deg, rgba(22,32,46,.92), rgba(12,18,28,.92));
+    width: min(560px, 90vw); padding: 32px 38px 28px; text-align: center;
+    background: linear-gradient(180deg, rgba(22,32,46,.93), rgba(12,18,28,.93));
     border: 1px solid rgba(255,255,255,.12); border-radius: 18px;
     box-shadow: 0 30px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08);
   }
+  .card .eyebrow {
+    margin: 0 0 10px; font-size: 9px; letter-spacing: .34em;
+    color: rgba(180,205,255,.62);
+  }
   .card h1 {
-    margin: 0; font-size: 40px; letter-spacing: .3em; text-indent: .3em;
+    margin: 0; font-size: 34px; letter-spacing: .22em; text-indent: .22em;
     font-weight: 800; color: #eaf4ff;
     text-shadow: 0 0 30px rgba(120,190,255,.35);
   }
-  .card .sub { margin: 8px 0 24px; font-size: 12px; letter-spacing: .18em; color: rgba(255,255,255,.5); }
-  #play {
+  .card .sub { margin: 9px 0 18px; font-size: 12px; letter-spacing: .18em; color: rgba(255,255,255,.5); }
+  .card .twist {
+    margin: 0 auto 22px; max-width: 430px; font-size: 11.5px; line-height: 1.65;
+    color: rgba(232,228,255,.76);
+  }
+  .card .twist b { color: #d3c1ff; font-weight: 700; }
+  .card.dead h1 { color: #ffd8cd; text-shadow: 0 0 34px rgba(255,110,90,.4); }
+  .card.dead .eyebrow { color: rgba(255,170,150,.62); }
+  .scoreline {
+    display: flex; align-items: baseline; justify-content: center; gap: 12px;
+    margin: 4px 0 22px; font-size: 10px; letter-spacing: .2em; color: rgba(255,255,255,.45);
+  }
+  .scoreline b { font-size: 26px; color: #eef6ff; letter-spacing: 0; }
+  #play, #restart {
     appearance: none; cursor: pointer; border: 0; border-radius: 10px;
-    padding: 13px 34px; font: inherit; font-size: 13px; font-weight: 700;
-    letter-spacing: .12em; color: #06121c;
+    padding: 13px 36px; font: inherit; font-size: 13px; font-weight: 700;
+    letter-spacing: .14em; color: #06121c;
     background: linear-gradient(180deg, #9fd0ff, #6cb2f0);
     box-shadow: 0 8px 24px rgba(90,170,240,.35), inset 0 1px 0 rgba(255,255,255,.6);
     transition: transform .1s ease, filter .15s ease;
   }
-  #play:hover { filter: brightness(1.06); }
-  #play:active { transform: translateY(1px); }
+  #restart {
+    color: #2a0f07;
+    background: linear-gradient(180deg, #ffbe9e, #ef7f5d);
+    box-shadow: 0 8px 24px rgba(220,110,70,.32), inset 0 1px 0 rgba(255,255,255,.55);
+  }
+  #play:hover, #restart:hover { filter: brightness(1.06); }
+  #play:active, #restart:active { transform: translateY(1px); }
   .keys {
     list-style: none; margin: 26px 0 0; padding: 0;
     display: grid; grid-template-columns: 1fr 1fr; gap: 7px 18px;
@@ -124,15 +183,26 @@
 <div id="crosshair"></div>
 <div id="vignette"></div>
 <div id="water-tint"></div>
-<div id="brand">SKYBLOCK<span>a voxel sandbox</span></div>
+<div id="brand">SKYFALL BLOCKS<span>a gravity-bending voxel sandbox</span></div>
+<div id="stats">
+  <div class="stat"><span class="k">MINED</span><b id="mined">0</b></div>
+  <div class="stat"><span class="k">HEALTH</span><span class="bar"><i id="hpbar"></i></span></div>
+  <div class="stat"><span class="k">GRAVITY</span><b id="grav">DOWN</b></div>
+  <div class="stat"><span class="k">CRYSTALS</span><b id="crystals">0</b></div>
+</div>
+<div id="flash"></div>
 <div id="debug"></div>
 <div id="hotbar"></div>
 
 <div id="overlay">
-  <div class="card">
-    <h1>SKYBLOCK</h1>
-    <p class="sub">dig · build · explore</p>
-    <button id="play">Click to play</button>
+  <div class="card" id="titleScreen">
+    <p class="eyebrow">ONE BROKEN RULE IN A VOXEL WORLD</p>
+    <h1>SKYFALL BLOCKS</h1>
+    <p class="sub">mine · build · fall upward</p>
+    <p class="twist">The ground has islands floating above it. Press <b>G</b> to invert gravity:
+      you fall <b>up</b>, land on the underside of an island and can dig and build there — upside down.
+      Glowing <b>reverse-gravity crystals</b> up in the sky flip it again when you mine them.</p>
+    <button id="play">Play</button>
     <ul class="keys">
       <li><b>W A S D</b> — move</li>
       <li><b>Mouse</b> — look</li>
@@ -140,10 +210,20 @@
       <li><b>Shift</b> — sprint</li>
       <li><b>Left click</b> — break</li>
       <li><b>Right click</b> — place</li>
-      <li><b>1–5</b> / wheel — block</li>
+      <li><b>1–6</b> / wheel — block</li>
+      <li><b>G</b> — flip gravity</li>
+      <li><b>R</b> — restart</li>
       <li><b>Esc</b> — release cursor</li>
     </ul>
     <p class="foot">WEBGL2 · PROCEDURAL WORLD · NO LIBRARIES</p>
+  </div>
+  <div class="card dead" id="deadScreen" hidden>
+    <p class="eyebrow">HEALTH RAN OUT</p>
+    <h1>DOWN YOU GO</h1>
+    <p class="sub">a long fall, both ways</p>
+    <div class="scoreline"><span>BLOCKS MINED</span><b id="deadMined">0</b></div>
+    <button id="restart">Restart</button>
+    <p class="foot">PRESS R · A NEW WORLD GENERATES</p>
   </div>
 </div>
 
@@ -161,7 +241,7 @@ const WORLD_SIZE = CHUNK_X * WORLD_CHUNKS;      // 128 blocks wide
 const WORLD_HEIGHT = 64;
 const SEA_LEVEL = 20;
 
-const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, SAND = 4, LOG = 5, LEAVES = 6, WATER = 7;
+const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, SAND = 4, LOG = 5, LEAVES = 6, WATER = 7, CRYSTAL = 8;
 
 const BLOCKS = [];
 BLOCKS[GRASS]  = { name: 'Grass',  tiles: [1, 1, 0, 2, 1, 1], icon: 1 };
@@ -171,8 +251,9 @@ BLOCKS[SAND]   = { name: 'Sand',   tiles: [4, 4, 4, 4, 4, 4], icon: 4 };
 BLOCKS[LOG]    = { name: 'Wood',   tiles: [5, 5, 6, 6, 5, 5], icon: 5 };
 BLOCKS[LEAVES] = { name: 'Leaves', tiles: [7, 7, 7, 7, 7, 7], icon: 7 };
 BLOCKS[WATER]  = { name: 'Water',  tiles: [8, 8, 8, 8, 8, 8], icon: 8 };
+BLOCKS[CRYSTAL] = { name: 'Crystal', tiles: [9, 9, 9, 9, 9, 9], icon: 9 };
 
-const HOTBAR = [GRASS, DIRT, STONE, SAND, LOG];
+const HOTBAR = [GRASS, DIRT, STONE, SAND, LOG, CRYSTAL];
 
 // Face table: +X, -X, +Y, -Y, +Z, -Z.
 // n = outward normal, u/v = in-plane axes with u x v == n, uv = corner coords.
@@ -190,6 +271,12 @@ const AO_LUT = [0.50, 0.72, 0.87, 1.0];
 // Player dimensions.
 const P_HALF = 0.30, P_HEIGHT = 1.75, EYE = 1.62;
 const GRAVITY = 30, JUMP = 9.2, WALK = 4.6, SPRINT = 6.9, REACH = 6.0;
+
+// The twist: everything above SKY_ZONE belongs to the sky islands, where gravity
+// can be turned around. Fall speed past SAFE_FALL costs health on landing.
+const SKY_ZONE = 30;
+const SAFE_FALL = 16, FALL_DAMAGE = 2.4, MAX_HEALTH = 100;
+const CRYSTAL_POINTS = 5;
 
 /* ---------------------------------------------------------------- *
  *  Small helpers
@@ -346,6 +433,85 @@ function generateWorld(seed) {
       plantTree(x, h + 1, z, seed);
     }
   }
+
+  generateIslands(seed);
+}
+
+/* ---------------------------------------------------------------- *
+ *  Sky islands: the terrain gravity can be flipped onto
+ * ---------------------------------------------------------------- */
+
+const islands = [];   // { cx, cz, radius, bottom, thickness }
+const crystals = [];  // [x, y, z] of every reverse-gravity crystal in the world
+let islandsBuilt = 0;
+
+function generateIslands(seed) {
+  islands.length = 0;
+  crystals.length = 0;
+
+  const count = 7;
+  for (let i = 0; i < count; i++) {
+    const rnd = mulberry32((seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0);
+    const cx = 16 + Math.round(rnd() * (WORLD_SIZE - 32));
+    const cz = 16 + Math.round(rnd() * (WORLD_SIZE - 32));
+    const radius = 4.4 + rnd() * 4.8;
+    const bottom = 46 + Math.floor(rnd() * 5);      // 46..50, clear of the tallest trees
+    const thickness = 3 + Math.floor(rnd() * 3);    // 3..5
+    const island = { cx, cz, radius, bottom, thickness };
+    islands.push(island);
+    buildIsland(island, seed + i * 71);
+  }
+  islandsBuilt = islands.length;
+}
+
+function buildIsland(island, seed) {
+  const { cx, cz, radius, bottom, thickness } = island;
+  const rnd = mulberry32(seed >>> 0);
+  const rim = [];
+  const reach = Math.ceil(radius);
+
+  for (let dx = -reach; dx <= reach; dx++) {
+    for (let dz = -reach; dz <= reach; dz++) {
+      const d = Math.hypot(dx, dz) / radius;
+      if (d > 1) continue;
+      const taper = Math.sqrt(Math.max(0, 1 - d * d));
+      if (taper < 0.24) continue;
+
+      const x = cx + dx, z = cz + dz;
+      if (x < 2 || z < 2 || x >= WORLD_SIZE - 2 || z >= WORLD_SIZE - 2) continue;
+
+      // Wobbly surfaces, so the underside is a place to walk, not a flat lid.
+      const wobble = fbm(x * 0.42, z * 0.42, 2, seed) - 0.5;
+      const low = Math.round(bottom + (1 - taper) * 3.2 + wobble * 1.6);
+      const high = Math.round(bottom + thickness * (0.6 + taper * 0.75) + wobble * 1.8);
+      const top = Math.max(low + 1, Math.min(WORLD_HEIGHT - 3, high));
+
+      for (let y = low; y <= top; y++) {
+        let id = STONE;
+        if (y === top) id = GRASS;
+        else if (y >= top - 1) id = DIRT;
+        setBlock(x, y, z, id);
+      }
+
+      // A few stone fins hang from the underside.
+      if (d < 0.8 && taper > 0.3 && hash2i(x, z, seed + 17) < 0.14 && low - 1 > 4) {
+        setBlock(x, low - 1, z, STONE);
+      }
+
+      if (d > 0.4 && d < 0.92) rim.push([x, low, z]);
+    }
+  }
+
+  // Glowing reverse-gravity crystals sit in the underside, near the rim.
+  const wanted = 2 + (rnd() < 0.55 ? 1 : 0);
+  for (let i = 0; i < wanted && rim.length > 0; i++) {
+    const pick = Math.floor(rnd() * rim.length);
+    const spot = rim.splice(pick, 1)[0];
+    const [x, y, z] = spot;
+    if (getBlock(x, y, z) === AIR) continue;
+    setBlock(x, y, z, CRYSTAL);
+    crystals.push(spot);
+  }
 }
 
 function plantTree(x, y, z, seed) {
@@ -452,6 +618,7 @@ uniform float uFogFar;
 uniform float uAlpha;
 uniform float uWater;
 uniform float uTime;
+uniform float uFlip;
 out vec4 outColor;
 void main() {
   vec3 base;
@@ -463,7 +630,15 @@ void main() {
   } else {
     base = texture(uTex, vUV).rgb;
   }
-  vec3 col = base * vLight;
+  // The sky islands live in their own band: blocks up there read violet, so the
+  // zone you can walk on upside down is readable from the ground.
+  float band = smoothstep(30.0, 44.0, vWorld.y);
+  vec3 zoneTint = mix(vec3(1.0), vec3(0.80, 0.75, 1.03), band);
+  vec3 col = base * vLight * zoneTint;
+  if (uFlip > 0.5) {
+    // While gravity is inverted the whole view cools toward dusk-violet.
+    col = mix(col, col * vec3(0.84, 0.80, 1.16) + vec3(0.012, 0.0, 0.028), 0.72);
+  }
   float dist = distance(vWorld, uCam);
   float fog = clamp((dist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
   col = mix(col, uFogColor, fog);
@@ -490,6 +665,7 @@ uniform float uTanHalfFov;
 uniform float uAspect;
 uniform vec3 uSun;
 uniform float uTime;
+uniform float uFlip;
 out vec4 outColor;
 
 float hash(vec2 p) {
@@ -510,6 +686,11 @@ void main() {
   vec3 zenith = vec3(0.19, 0.43, 0.82);
   vec3 horizon = vec3(0.72, 0.85, 0.97);
   vec3 below = vec3(0.55, 0.67, 0.76);
+
+  // Flipped gravity turns the sky dusk-violet.
+  zenith = mix(zenith, vec3(0.15, 0.09, 0.34), uFlip);
+  horizon = mix(horizon, vec3(0.74, 0.47, 0.83), uFlip);
+  below = mix(below, vec3(0.33, 0.21, 0.43), uFlip);
 
   float h = clamp(dir.y, -1.0, 1.0);
   vec3 col = mix(horizon, zenith, pow(max(h, 0.0), 0.55));
@@ -579,6 +760,7 @@ const PALETTE = {
   wood: ['#96703f', '#906b3c', '#9c7645', '#8a6638'],
   leaf: ['#35702d', '#3a7631', '#2f6a28', '#3f7c36', '#326d2b'],
   water: ['#2d6a9f', '#2f6ca2', '#2c689d', '#306ea4'],
+  crystal: ['#7ff3ff', '#a6f8ff', '#5bd9ff', '#c9fbff', '#8ee9ff', '#e8ffff'],
 };
 
 function tileOrigin(tile) {
@@ -666,6 +848,28 @@ function drawAtlas() {
       actx.fillStyle = 'rgba(180,220,255,0.16)';
       actx.fillRect(ox + Math.floor(rnd() * TILE), oy + Math.floor(rnd() * TILE), 2, 1);
     }
+  }
+
+  // 9: reverse-gravity crystal, a bright faceted shard that glows in the shader
+  {
+    const [ox, oy] = tileOrigin(9);
+    for (let y = 0; y < TILE; y++) {
+      for (let x = 0; x < TILE; x++) {
+        const dx = x - 7.5, dy = y - 7.5;
+        const facet = (Math.sin((dx + dy) * 0.95) * 0.5 + 0.5);
+        const core = Math.hypot(dx, dy) < 6.2;
+        actx.fillStyle = core
+          ? PALETTE.crystal[Math.min(PALETTE.crystal.length - 1, Math.floor(facet * 3) + (Math.hypot(dx, dy) < 3 ? 2 : 0))]
+          : '#2b2a63';
+        actx.fillRect(ox + x, oy + y, 1, 1);
+      }
+    }
+    actx.fillStyle = 'rgba(255,255,255,0.95)';
+    actx.fillRect(ox + 7, oy + 4, 1, 4);
+    actx.fillRect(ox + 6, oy + 6, 1, 3);
+    actx.fillStyle = 'rgba(178,132,255,0.9)';
+    actx.fillRect(ox + 9, oy + 3, 1, 5);
+    actx.fillRect(ox + 10, oy + 7, 1, 4);
   }
 }
 
@@ -757,6 +961,7 @@ function buildChunk(cx, cz) {
                 nz + F.u[2] * su + F.v[2] * sv) ? 1 : 0;
               const ao = (s1 && s2) ? 0 : 3 - (s1 + s2 + cr);
               light *= AO_LUT[ao];
+              if (id === CRYSTAL) light = Math.min(light * 1.9, 2.1);
             }
 
             const uv = F.uv[i];
@@ -874,6 +1079,13 @@ const player = {
   inWater: false,
 };
 
+// Run state: the run's score, the health a fall can take, and whether the
+// player has already lost this world.
+const game = { health: MAX_HEALTH, mined: 0, crystals: 0, dead: false, runs: 0 };
+let crystalTotal = 0;
+let gravityFlipped = false;
+let gravityCooldown = 0;
+
 const camera = { yaw: Math.PI * 0.25, pitch: -0.18 };
 const camPos = [0, 0, 0];
 const camDir = [0, 0, 0];
@@ -953,6 +1165,12 @@ function updateCameraVectors() {
   camUp[1] = camRight[2] * camDir[0] - camRight[0] * camDir[2];
   camUp[2] = camRight[0] * camDir[1] - camRight[1] * camDir[0];
 
+  // Flipped gravity rolls the view a half turn, so the sky is below and the
+  // island above you reads as the ground.
+  const roll = gravityFlipped ? -1 : 1;
+  camRight[0] *= roll; camRight[1] *= roll; camRight[2] *= roll;
+  camUp[0] *= roll; camUp[1] *= roll; camUp[2] *= roll;
+
   camPos[0] = player.pos[0];
   camPos[1] = player.pos[1] + EYE;
   camPos[2] = player.pos[2];
@@ -991,10 +1209,14 @@ function moveAxis(axis, delta) {
     else p[0] = Math.floor(p[0] - P_HALF) + 1 + P_HALF + 1e-4;
     player.vel[0] = 0;
   } else if (axis === 1) {
-    if (delta > 0) p[1] = Math.floor(p[1] + P_HEIGHT) - P_HEIGHT - 1e-4;
-    else {
+    // Ground is whatever surface gravity pushes the player into: the floor
+    // normally, a ceiling once it is flipped.
+    if (delta > 0) {
+      p[1] = Math.floor(p[1] + P_HEIGHT) - P_HEIGHT - 1e-4;
+      if (gravityFlipped) player.onGround = true;
+    } else {
       p[1] = Math.floor(p[1]) + 1 + 1e-4;
-      player.onGround = true;
+      if (!gravityFlipped) player.onGround = true;
     }
     player.vel[1] = 0;
   } else {
@@ -1068,15 +1290,27 @@ function intersectsPlayer(bx, by, bz) {
 }
 
 function breakBlock() {
+  if (game.dead) return;
   const target = raycast(camPos[0], camPos[1], camPos[2], camDir[0], camDir[1], camDir[2], REACH);
   if (!target) return;
   const id = getBlock(target.x, target.y, target.z);
   if (id === AIR || id === WATER) return;
   setBlock(target.x, target.y, target.z, AIR);
   rebuildAround(target.x, target.y, target.z);
+
+  game.mined++;
+  if (id === CRYSTAL) {
+    // A reverse-gravity crystal turns the world over as it shatters.
+    game.crystals++;
+    const found = crystals.findIndex((c) => c[0] === target.x && c[1] === target.y && c[2] === target.z);
+    if (found >= 0) crystals.splice(found, 1);
+    setGravity(!gravityFlipped);
+  }
+  updateHud();
 }
 
 function placeBlock() {
+  if (game.dead) return;
   const target = raycast(camPos[0], camPos[1], camPos[2], camDir[0], camDir[1], camDir[2], REACH);
   if (!target) return;
 
@@ -1100,7 +1334,87 @@ function placeBlock() {
 const hotbarEl = document.getElementById('hotbar');
 const debugEl = document.getElementById('debug');
 const overlayEl = document.getElementById('overlay');
+const titleScreenEl = document.getElementById('titleScreen');
+const deadScreenEl = document.getElementById('deadScreen');
 const playButton = document.getElementById('play');
+const restartButton = document.getElementById('restart');
+const minedEl = document.getElementById('mined');
+const crystalsEl = document.getElementById('crystals');
+const gravEl = document.getElementById('grav');
+const hpBarEl = document.getElementById('hpbar');
+const deadMinedEl = document.getElementById('deadMined');
+const flashEl = document.getElementById('flash');
+
+function updateHud() {
+  minedEl.textContent = String(game.mined);
+  crystalsEl.textContent = `${game.crystals} / ${crystalTotal}`;
+  gravEl.textContent = gravityFlipped ? 'UP' : 'DOWN';
+  gravEl.classList.toggle('up', gravityFlipped);
+  const pct = clamp(game.health / MAX_HEALTH, 0, 1) * 100;
+  hpBarEl.style.width = pct + '%';
+  hpBarEl.className = pct > 55 ? '' : (pct > 25 ? 'warn' : 'hurt');
+}
+
+function flash(kind) {
+  flashEl.className = '';
+  void flashEl.offsetWidth;   // restart the CSS animation
+  flashEl.className = kind;
+}
+
+function setGravity(flipped) {
+  if (gravityFlipped === flipped) return;
+  gravityFlipped = flipped;
+  player.onGround = false;
+  player.vel[1] *= 0.3;
+  gravityCooldown = 0.4;
+  document.body.classList.toggle('flipped', gravityFlipped);
+  flash('flip');
+  updateHud();
+}
+
+function land(impactSpeed) {
+  if (game.dead || impactSpeed <= SAFE_FALL) return;
+  const damage = Math.round((impactSpeed - SAFE_FALL) * FALL_DAMAGE);
+  if (damage <= 0) return;
+  game.health = Math.max(0, game.health - damage);
+  flash('hurt');
+  updateHud();
+  if (game.health <= 0) die();
+}
+
+function die() {
+  if (game.dead) return;
+  game.dead = true;
+  deadMinedEl.textContent = String(game.mined);
+  titleScreenEl.hidden = true;
+  deadScreenEl.hidden = false;
+  document.body.classList.remove('playing');
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
+function restart() {
+  game.dead = false;
+  game.health = MAX_HEALTH;
+  game.mined = 0;
+  game.crystals = 0;
+  game.runs++;
+  gravityFlipped = false;
+  gravityCooldown = 0;
+  document.body.classList.remove('flipped', 'underwater');
+  deadScreenEl.hidden = true;
+  titleScreenEl.hidden = false;
+
+  generateWorld(SEED + game.runs * 7919);
+  crystalTotal = crystals.length;
+  for (let cx = 0; cx < WORLD_CHUNKS; cx++) {
+    for (let cz = 0; cz < WORLD_CHUNKS; cz++) rebuildChunk(cx, cz);
+  }
+  spawnPlayer();
+  updateCameraVectors();
+  updateHud();
+  flash('flip');
+  requestLock();
+}
 
 function buildHotbar() {
   const atlasUrl = atlasCanvas.toDataURL();
@@ -1142,7 +1456,7 @@ function updateDebug(fps) {
   const p = player.pos;
   debugEl.textContent =
     `${fps.toFixed(0).padStart(3, ' ')} fps   ${triangleCount.toLocaleString('en-US')} tris\n` +
-    `x ${p[0].toFixed(1)}  y ${p[1].toFixed(1)}  z ${p[2].toFixed(1)}\n` +
+    `x ${p[0].toFixed(1)}  y ${p[1].toFixed(1)}  z ${p[2].toFixed(1)}  ·  gravity ${gravityFlipped ? 'up' : 'down'}\n` +
     `holding ${BLOCKS[HOTBAR[selected]].name}  ·  looking at ${targetName}`;
 }
 
@@ -1153,8 +1467,15 @@ function updateDebug(fps) {
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-  if (e.code >= 'Digit1' && e.code <= 'Digit5') {
+  if (e.code >= 'Digit1' && e.code <= 'Digit6') {
     selectSlot(Number(e.code.slice(5)) - 1);
+  }
+  const playing = document.body.classList.contains('playing');
+  if (e.code === 'KeyG' && !e.repeat && playing && !game.dead) {
+    setGravity(!gravityFlipped);
+  }
+  if (e.code === 'KeyR' && !e.repeat && (playing || game.dead)) {
+    restart();
   }
 });
 
@@ -1189,8 +1510,10 @@ window.addEventListener('wheel', (e) => {
 document.addEventListener('mousemove', (e) => {
   if (!locked) return;
   const sensitivity = 0.0022;
-  camera.yaw -= e.movementX * sensitivity;
-  camera.pitch -= e.movementY * sensitivity;
+  // An upside-down head pans the other way.
+  const flip = gravityFlipped ? -1 : 1;
+  camera.yaw -= e.movementX * sensitivity * flip;
+  camera.pitch -= e.movementY * sensitivity * flip;
   const limit = Math.PI / 2 - 0.012;
   camera.pitch = clamp(camera.pitch, -limit, limit);
   if (camera.yaw > Math.PI) camera.yaw -= Math.PI * 2;
@@ -1203,13 +1526,21 @@ function requestLock() {
   if (result && typeof result.catch === 'function') result.catch(() => {});
 }
 
-canvas.addEventListener('click', requestLock);
-playButton.addEventListener('click', requestLock);
+canvas.addEventListener('click', () => { if (!game.dead) requestLock(); });
+playButton.addEventListener('click', () => { if (game.dead) restart(); else requestLock(); });
+restartButton.addEventListener('click', restart);
 
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   document.body.classList.toggle('playing', locked);
-  if (!locked) mouse[0] = mouse[1] = false;
+  if (!locked) {
+    mouse[0] = mouse[1] = false;
+    for (const k in keys) keys[k] = false;
+    if (!game.dead) {
+      titleScreenEl.hidden = false;
+      deadScreenEl.hidden = true;
+    }
+  }
 });
 
 /* ---------------------------------------------------------------- *
@@ -1240,8 +1571,13 @@ const proj = mat4();
 const view = mat4();
 const vp = mat4();
 
+function gravitySign() {
+  return gravityFlipped ? -1 : 1;
+}
+
 function updatePlayer(dt) {
   const p = player.pos, v = player.vel;
+  const g = gravitySign();
 
   const feetWater = isWaterAt(p[0], p[1] + 0.4, p[2]);
   const headWater = isWaterAt(p[0], p[1] + EYE, p[2]);
@@ -1269,30 +1605,44 @@ function updatePlayer(dt) {
   v[0] += (wx * speed - v[0]) * blend;
   v[2] += (wz * speed - v[2]) * blend;
 
-  // Vertical motion.
+  // Vertical motion: gravity pulls down, or up once it is flipped.
   if (feetWater) {
-    v[1] -= GRAVITY * 0.28 * dt;
-    if (v[1] < -3.2) v[1] = -3.2;
-    if (keys.Space) v[1] = 4.2;
+    v[1] -= GRAVITY * 0.28 * g * dt;
+    v[1] = g > 0 ? Math.max(v[1], -3.2) : Math.min(v[1], 3.2);
+    if (keys.Space) v[1] = 4.2 * g;
   } else {
-    v[1] -= GRAVITY * dt;
-    if (v[1] < -60) v[1] = -60;
+    v[1] -= GRAVITY * g * dt;
+    v[1] = clamp(v[1], -60, 60);
     if (keys.Space && player.onGround) {
-      v[1] = JUMP;
+      // Jumping always pushes away from the surface you stand on.
+      v[1] = JUMP * g;
       player.onGround = false;
     }
   }
+
+  const impactSpeed = Math.abs(v[1]);
+  const fallingWithGravity = v[1] * g < 0;
 
   // Integrate, resolving one axis at a time.
   player.onGround = false;
   moveAxis(0, v[0] * dt);
   moveAxis(1, v[1] * dt);
+  if (player.onGround && fallingWithGravity) land(impactSpeed);
   moveAxis(2, v[2] * dt);
 
-  // Keep the player inside the world.
+  // Keep the player inside the world; with gravity up the sky is the floor.
   p[0] = clamp(p[0], P_HALF + 0.001, WORLD_SIZE - P_HALF - 0.001);
   p[2] = clamp(p[2], P_HALF + 0.001, WORLD_SIZE - P_HALF - 0.001);
+  if (g < 0) {
+    const ceiling = WORLD_HEIGHT - P_HEIGHT - 0.02;
+    if (p[1] > ceiling) {
+      p[1] = ceiling;
+      if (v[1] > 0) v[1] = 0;
+      player.onGround = true;
+    }
+  }
 
+  gravityCooldown = Math.max(0, gravityCooldown - dt);
   document.body.classList.toggle('underwater', headWater);
 }
 
@@ -1320,6 +1670,7 @@ function drawSky(aspect) {
   gl.uniform1f(u.uAspect, aspect);
   gl.uniform3f(u.uSun, SUN[0], SUN[1], SUN[2]);
   gl.uniform1f(u.uTime, performance.now() / 1000);
+  gl.uniform1f(u.uFlip, gravityFlipped ? 1 : 0);
 
   gl.bindVertexArray(skyVao);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1338,6 +1689,7 @@ function drawWorld() {
   gl.uniform1f(u.uFogNear, FOG_NEAR);
   gl.uniform1f(u.uFogFar, FOG_FAR);
   gl.uniform1f(u.uTime, performance.now() / 1000);
+  gl.uniform1f(u.uFlip, gravityFlipped ? 1 : 0);
 
   // Opaque terrain.
   gl.uniform1f(u.uAlpha, 1);
@@ -1392,7 +1744,7 @@ function frame(now) {
 
   resize();
 
-  updatePlayer(dt);
+  if (!game.dead) updatePlayer(dt);
   updateCameraVectors();
 
   // Hold-to-repeat for digging and building.
@@ -1406,7 +1758,7 @@ function frame(now) {
   lookAt(view,
     camPos[0], camPos[1], camPos[2],
     camPos[0] + camDir[0], camPos[1] + camDir[1], camPos[2] + camDir[2],
-    0, 1, 0);
+    0, gravityFlipped ? -1 : 1, 0);
   multiply(vp, proj, view);
 
   gl.viewport(0, 0, viewW, viewH);
@@ -1426,6 +1778,11 @@ function frame(now) {
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   drawHighlight(raycast(camPos[0], camPos[1], camPos[2], camDir[0], camDir[1], camDir[2], REACH));
   gl.disable(gl.BLEND);
+
+  if (shotName) {
+    shotFrames++;
+    if (shotFrames >= 3) window.__shotReady = true;
+  }
 
   // HUD counters.
   fpsAccum += rawDt;
@@ -1450,15 +1807,57 @@ function frame(now) {
 
 const SEED = 20261128;
 
+// Screenshot staging: `?shot=title|vista|flip|hud` sets a scene and flags
+// window.__shotReady once it renders. Play never needs it; it is here so the
+// game's screenshots can be taken without a pointer-lock click.
+const shotName = new URLSearchParams(location.search).get('shot');
+let shotFrames = 0;
+
+function applyShot() {
+  if (!shotName || shotName === 'title') return;
+  document.body.classList.add('playing');
+  overlayEl.style.pointerEvents = 'none';
+
+  if (shotName === 'flip') {
+    // Float back from the widest island with gravity inverted: the island hangs
+    // over the view and the cloud deck reads as the floor.
+    const island = islands.reduce((a, b) => (b.radius > a.radius ? b : a), islands[0]);
+    const back = 70;
+    const sign = island.cx + back < WORLD_SIZE - 4 ? 1 : -1;
+    const px = island.cx + 0.5 + back * sign;
+    const pz = island.cz + 0.5;
+    const py = 40;
+    gravityFlipped = true;
+    document.body.classList.add('flipped');
+    player.pos[0] = px;
+    player.pos[1] = py;
+    player.pos[2] = pz;
+    player.vel[0] = player.vel[1] = player.vel[2] = 0;
+    camera.yaw = Math.atan2(-(island.cx + 0.5 - px), -(island.cz + 0.5 - pz));
+    camera.pitch = Math.atan2(island.bottom + 1 - (py + EYE), back);
+    updateHud();
+    return;
+  }
+
+  if (shotName === 'vista') {
+    // The spawn clearing, framed up over the treeline for the sky islands.
+    camera.yaw = 0;
+    camera.pitch = 0.2;
+  }
+}
+
 generateWorld(SEED);
+crystalTotal = crystals.length;
 for (let cx = 0; cx < WORLD_CHUNKS; cx++) {
   for (let cz = 0; cz < WORLD_CHUNKS; cz++) rebuildChunk(cx, cz);
 }
 
 spawnPlayer();
-updateCameraVectors();
 buildHotbar();
 resize();
+applyShot();
+updateCameraVectors();
+updateHud();
 requestAnimationFrame((t) => {
   lastTime = t;
   frame(t);
@@ -1467,6 +1866,18 @@ requestAnimationFrame((t) => {
 // Small diagnostic hook (used by the local smoke test; harmless in play).
 window.__skyblock = {
   blockAt: (x, y, z) => getBlock(x, y, z),
+  breakBlock: () => breakBlock(),
+  placeBlock: () => placeBlock(),
+  selectSlot: (i) => selectSlot(i),
+  setCam: (yaw, pitch) => { camera.yaw = yaw; camera.pitch = pitch; updateCameraVectors(); },
+  teleport: (x, y, z) => {
+    player.pos[0] = x; player.pos[1] = y; player.pos[2] = z;
+    player.vel[0] = player.vel[1] = player.vel[2] = 0;
+    updateCameraVectors();
+  },
+  flipGravity: (on) => setGravity(on === undefined ? !gravityFlipped : !!on),
+  islands: () => islands.map((i) => ({ ...i })),
+  crystals: () => crystals.map((c) => c.slice()),
   pick: () => {
     const h = raycast(camPos[0], camPos[1], camPos[2], camDir[0], camDir[1], camDir[2], REACH);
     return h ? { x: h.x, y: h.y, z: h.z, nx: h.nx, ny: h.ny, nz: h.nz, id: getBlock(h.x, h.y, h.z) } : null;
@@ -1480,6 +1891,11 @@ window.__skyblock = {
       inWater: player.inWater,
       locked,
       fps,
+      health: game.health,
+      mined: game.mined,
+      crystalsMined: game.crystals,
+      dead: game.dead,
+      gravityFlipped,
       yaw: camera.yaw,
       pitch: camera.pitch,
       renderer: (() => {
