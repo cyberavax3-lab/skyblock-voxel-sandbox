@@ -6,6 +6,7 @@
 //
 //   node main.ts                       # stage to /output
 //   node main.ts --input . --output /tmp/entry
+//   node main.ts --dry-run             # list what would be copied, copy nothing
 //   MAKEFUN_OUTPUT_DIR=/tmp/entry node main.ts
 //
 // Runs under plain Node (22+) with no build step and no dependencies.
@@ -40,15 +41,18 @@ interface Options {
   input: string;
   /** The directory to stage into, and to write dossier.json in. */
   output: string;
+  /** Report what would be copied without touching the output directory. */
+  dryRun: boolean;
 }
 
 /** The usage text, printed for --help and for a bad invocation. */
 function usage(): string {
   return [
-    'usage: node main.ts [--input DIR] [--output DIR]',
+    'usage: node main.ts [--input DIR] [--output DIR] [--dry-run]',
     '',
     '  --input, -i    entry directory holding game/ and screenshots/ (default: this repo)',
     '  --output, -o   directory to write the staged entry and dossier.json into (default: /output)',
+    '  --dry-run, -n  list what would be copied without copying anything',
     '  --help, -h     show this text',
     '',
     'The environment is read when a flag is absent: MAKEFUN_INPUT_DIR, MAKEFUN_OUTPUT_DIR.',
@@ -62,6 +66,7 @@ function usage(): string {
 function parseOptions(argv: readonly string[]): Options | 'help' {
   let input: string | undefined;
   let output: string | undefined;
+  let dryRun = false;
 
   const take = (flag: string, index: number): string => {
     const value = argv[index + 1];
@@ -89,6 +94,10 @@ function parseOptions(argv: readonly string[]): Options | 'help' {
         output = inline ?? take(name, i);
         if (inline === undefined) i++;
         break;
+      case '--dry-run':
+      case '-n':
+        dryRun = true;
+        break;
       default:
         throw new Error(`unknown argument: ${arg}`);
     }
@@ -97,6 +106,7 @@ function parseOptions(argv: readonly string[]): Options | 'help' {
   return {
     input: resolve(input ?? process.env.MAKEFUN_INPUT_DIR ?? REPO_ROOT),
     output: resolve(output ?? process.env.MAKEFUN_OUTPUT_DIR ?? DEFAULT_OUTPUT),
+    dryRun,
   };
 }
 
@@ -120,16 +130,35 @@ function measure(dir: string): { files: number; bytes: number } {
 
 /** A byte count for people, with the exact number still visible. */
 function human(bytes: number): string {
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MiB (${bytes} bytes)` : `${bytes} bytes`;
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MiB (${bytes} bytes)`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB (${bytes} bytes)`;
+  return `${bytes} bytes`;
 }
 
-/** Copies one staged directory across, refusing to invent an entry that is missing. */
-function stage(inputDir: string, outputDir: string, name: string): { files: number; bytes: number } {
+/** Every file below `dir`, as paths relative to `base`, sorted for a stable listing. */
+function listFiles(dir: string, base: string): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...listFiles(path, base));
+    else if (entry.isFile()) found.push(path.slice(base.length + 1));
+  }
+  return found.sort();
+}
+
+/** Resolves one staged directory, refusing to invent an entry that is missing. */
+function stagedDir(inputDir: string, name: string): string {
   const from = join(inputDir, name);
-  const to = join(outputDir, name);
   if (!existsSync(from) || !statSync(from).isDirectory()) {
     throw new Error(`${from} is missing: every entry hands in ${STAGED_DIRS.join('/ and ')}/`);
   }
+  return from;
+}
+
+/** Copies one staged directory across. */
+function stage(inputDir: string, outputDir: string, name: string): { files: number; bytes: number } {
+  const from = stagedDir(inputDir, name);
+  const to = join(outputDir, name);
   cpSync(from, to, { recursive: true });
   return measure(to);
 }
@@ -150,6 +179,17 @@ function main(): void {
 
   try {
     const { input, output } = options;
+    const startedAt = performance.now();
+    if (options.dryRun) {
+      const files = STAGED_DIRS.flatMap((name) => listFiles(stagedDir(input, name), input));
+      console.log(`dry run: ${input} -> ${output} (nothing will be written)`);
+      for (const file of files) console.log(`  would copy  ${file}`);
+      console.log(`  would write dossier.json, built after staging`);
+      console.log(`ok: dry run, ${files.length} files would be copied`);
+      console.log(`done in ${((performance.now() - startedAt) / 1000).toFixed(2)}s`);
+      return;
+    }
+
     console.log(`staging ${input} -> ${output}`);
 
     mkdirSync(output, { recursive: true });
@@ -159,11 +199,14 @@ function main(): void {
     const dossierPath = join(output, 'dossier.json');
     writeFileSync(dossierPath, dossier);
 
+    const totals = staged.reduce((sum, dir) => ({ files: sum.files + dir.files, bytes: sum.bytes + dir.bytes }), { files: 0, bytes: 0 });
+    console.log(`summary: ${totals.files + 1} files, ${human(totals.bytes + dossier.length)}`);
     for (const dir of staged) {
       console.log(`  ${`${dir.name}/`.padEnd(17)}${String(dir.files).padStart(4)} files  ${human(dir.bytes)}`);
     }
     console.log(`  ${'dossier.json'.padEnd(17)}${'1'.padStart(4)} file   ${human(dossier.length)}`);
-    console.log('ok');
+    const elapsed = (performance.now() - startedAt) / 1000;
+    console.log(`ok: staged in ${elapsed.toFixed(2)}s`);
   } catch (err) {
     const error = err as Error & { limit?: string | null };
     const suffix = error.limit ? ` (limit: ${error.limit})` : '';
