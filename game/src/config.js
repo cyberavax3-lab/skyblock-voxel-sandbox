@@ -7,7 +7,7 @@ export const WORLD_SIZE = CHUNK_X * WORLD_CHUNKS;      // 128 blocks wide
 export const WORLD_HEIGHT = 64;
 export const SEA_LEVEL = 20;
 
-export const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, SAND = 4, LOG = 5, LEAVES = 6, WATER = 7, CRYSTAL = 8;
+export const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, SAND = 4, LOG = 5, LEAVES = 6, WATER = 7, CRYSTAL = 8, CACTUS = 9;
 
 export const BLOCKS = [];
 BLOCKS[GRASS]  = { name: 'Grass',  tiles: [1, 1, 0, 2, 1, 1], icon: 1 };
@@ -18,6 +18,7 @@ BLOCKS[LOG]    = { name: 'Wood',   tiles: [5, 5, 6, 6, 5, 5], icon: 5 };
 BLOCKS[LEAVES] = { name: 'Leaves', tiles: [7, 7, 7, 7, 7, 7], icon: 7 };
 BLOCKS[WATER]  = { name: 'Water',  tiles: [8, 8, 8, 8, 8, 8], icon: 8 };
 BLOCKS[CRYSTAL] = { name: 'Crystal', tiles: [9, 9, 9, 9, 9, 9], icon: 9 };
+BLOCKS[CACTUS] = { name: 'Cactus',  tiles: [10, 10, 10, 10, 10, 10], icon: 10 };
 
 export const HOTBAR = [GRASS, DIRT, STONE, SAND, LOG, CRYSTAL];
 
@@ -44,7 +45,13 @@ export const GRAVITY = 30, JUMP = 9.2, WALK = 4.6, SPRINT = 6.9, REACH = 6.0;
 // The twist: everything above SKY_ZONE belongs to the sky islands, where gravity
 // can be turned around. Fall speed past SAFE_FALL costs health on landing.
 export const SKY_ZONE = 30;
-export const SAFE_FALL = 16, FALL_DAMAGE = 2.4, MAX_HEALTH = 100;
+export const SAFE_FALL = 18, FALL_DAMAGE = 2.4, MAX_HEALTH = 100;
+
+// Movement feel: a short grace window after stepping off a ledge still counts as
+// a jump (coyote time), and a jump pressed just before landing is remembered.
+export const COYOTE_TIME = 0.13;
+export const JUMP_BUFFER = 0.12;
+export const BOB_SMOOTHING = 9.0;
 export const CRYSTAL_POINTS = 5;
 
 // Reverse-gravity crystal fields: a ring of crystals under a sky island that
