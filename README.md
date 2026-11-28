@@ -5,7 +5,7 @@ The world is a 128 × 128 × 64 island of hills, lakes and trees, with floating 
 it. Press `G` and you fall *up*, land on the underside of an island and mine and build there upside
 down, with the cloud deck below your feet and the sky gone dusk-violet.
 
-One self-contained `index.html`: plain WebGL2, no libraries, no build step, no network requests.
+Plain WebGL2 in small ES modules: no libraries, no build step, no network requests.
 
 ## Run it
 
@@ -42,7 +42,14 @@ Gravity is a switch, and the world is built for it:
 - **Reverse-gravity crystals.** Glowing crystals are embedded in island undersides. Mining one
   flips gravity as it shatters, and the crystal block is in the hotbar (`6`), so a column of them is
   a built-in gravity switch: place one, mine it, and the world turns over. The starting world has
-  17 of them, counted in the HUD.
+  35 of them, counted in the HUD.
+- **Crystal fields.** Three sky islands carry a field: a ring of six crystals wrapped in a sphere
+  of influence, marked by a glowing wire ring. Each field pulses on its own 15-second clock and,
+  when it does, flips gravity for anyone standing inside its radius — no click needed. The `FIELD`
+  row in the HUD counts down the pulse while you are inside one.
+- **Sound.** Every sound is generated with WebAudio at play time: a crunch when a block breaks, a
+  tap when one is placed, a rising sweep and sub-bass drop when gravity flips, and a dull thud when
+  fall damage lands. No audio files, no downloads.
 - **Shaded by region.** Blocks above the tree line are tinted violet in the shader, so the zone you
   can walk on upside down is readable from the ground; while gravity is flipped the whole render and
   the sky gradient cool toward dusk, and the view rolls a half turn (mouse panning inverts with it).
@@ -69,12 +76,23 @@ Gravity is a switch, and the world is built for it:
 
 ## Repository layout
 
-- `game/index.html` — the whole game: markup, styling, shaders and JavaScript.
+- `game/index.html` — the HTML shell: canvas, HUD markup and styling; loads `src/main.js` as a module.
+- `game/src/` — one job per module:
+  - `config.js` — block table, physics and world constants, noise helpers, field tuning.
+  - `world.js` — voxel storage, terrain and island generation, crystal fields, ray casting, chunk geometry.
+  - `render.js` — WebGL2 shaders, texture atlas, mesh uploads, sky/terrain/field rendering.
+  - `player.js` — movement with two-way gravity, camera, mining and building, health and field pulses.
+  - `input.js` — keyboard, mouse and pointer lock.
+  - `hud.js` — score/health/gravity/field readouts, hotbar, debug line, overlays.
+  - `sound.js` — generated WebAudio effects for mine, place, flip and damage.
+  - `shots.js` — `?shot=1..4` screenshot poses.
+  - `main.js` — boot, wiring and the frame loop.
 - `screenshots/` — four renders of the game: the title screen, the terrain vista, the gravity flip
   from under the islands, and a build with the score HUD. The first by name is the cover.
 - `main.ts` — the hand-in: copies `game/` and `screenshots/` to `/output` (or `MAKEFUN_OUTPUT_DIR`)
   and writes `dossier.json` with `buildDossier` from `vendor/makefun-game.ts`.
 - `vendor/makefun-game.ts` — make.fun's dossier library, kept unchanged.
 
-Screenshots were taken with `?shot=title|vista|flip|hud`, which stages a scene and sets
-`window.__shotReady`; nothing in normal play depends on it.
+Screenshots were taken with `?shot=1..4` (title, vista, gravity flip, build and score). A pose
+stages the scene, freezes the player and sets `window.__shotReady`; nothing in normal play depends
+on it.
