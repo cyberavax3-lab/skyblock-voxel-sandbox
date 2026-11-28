@@ -7,16 +7,21 @@ down, with the cloud deck below your feet and the sky gone dusk-violet.
 
 Plain WebGL2 in small ES modules: no libraries, no build step, no network requests.
 
-## Run it
+## Features
 
-Serve the game folder and open it in a browser with WebGL2 (current Chrome, Edge, Firefox or Safari):
+- **Gravity flip** — one key turns gravity over; you fall up, land on the underside of a sky
+  island and mine and build there, with the render and sky cooling to dusk.
+- **Reverse-gravity crystals** — glowing crystals in island undersides flip gravity as they shatter,
+  and the crystal block itself is placeable, so a column of them is a reusable gravity switch.
+- **Crystal fields** — rings of six crystals on three islands pulse on their own 15-second clock and
+  flip gravity for anyone standing inside, no click needed.
+- **Generated sound** — WebAudio at play time: a crunch on break, a tap on place, a sweep and
+  sub-bass drop on flip, a thud on fall damage. No audio files.
+- **Score** — every block mined counts in the `MINED` readout, with crystals counted separately.
+- **Health** — hard landings cost health on the `HEALTH` bar; at zero the run ends on a death card
+  with the score and a Restart button.
 
-```sh
-python3 -m http.server 8080 --directory game
-# then open http://localhost:8080
-```
-
-## Play
+## Controls
 
 | Input | Action |
 | --- | --- |
@@ -30,6 +35,15 @@ python3 -m http.server 8080 --directory game
 | `G` | Flip gravity |
 | `R` | Restart in a fresh world |
 | `Esc` | Release the pointer (the title card doubles as pause) |
+
+## How to run
+
+Serve the game folder and open it in a browser with WebGL2 (current Chrome, Edge, Firefox or Safari):
+
+```sh
+python3 -m http.server 8080 --directory game
+# then open http://localhost:8080
+```
 
 ## The twist
 
@@ -89,8 +103,10 @@ Gravity is a switch, and the world is built for it:
   - `main.js` — boot, wiring and the frame loop.
 - `screenshots/` — four renders of the game: the title screen, the terrain vista, the gravity flip
   from under the islands, and a build with the score HUD. The first by name is the cover.
-- `main.ts` — the hand-in: copies `game/` and `screenshots/` to `/output` (or `MAKEFUN_OUTPUT_DIR`)
-  and writes `dossier.json` with `buildDossier` from `vendor/makefun-game.ts`.
+- `main.ts` — the hand-in: copies `game/` and `screenshots/` to `/output` (or `--output`,
+  `MAKEFUN_OUTPUT_DIR`), writes `dossier.json` with `buildDossier` from `vendor/makefun-game.ts`,
+  and prints a summary of the files copied and the dossier's size. `--input` (or `MAKEFUN_INPUT_DIR`)
+  picks a different entry folder; `--help` lists the options.
 - `vendor/makefun-game.ts` — make.fun's dossier library, kept unchanged.
 
 Screenshots were taken with `?shot=1..4` (title, vista, gravity flip, build and score). A pose
